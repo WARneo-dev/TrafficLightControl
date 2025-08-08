@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"/>
+  <title>Traffic Lights Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
+</head>
+<body>
+  <h1>Traffic Lights Dashboard</h1>
+  <div id="lights"></div>
+
+  <script>
+    const apiBase = '/api/traffic-lights';
+
+    async function load() {
+      const res = await fetch(apiBase);
+      const data = await res.json();
+      render(data);
+    }
+
+    function render(list) {
+      const container = document.getElementById('lights');
+      container.innerHTML = '';
+      list.forEach(l => {
+        const el = document.createElement('div');
+        el.innerHTML = `
+          <h3>${l.location} (id:${l.id})</h3>
+          <p>State: <strong id="state-${l.id}">${l.currentState}</strong></p>
+          <p>Mode: ${l.mode}</p>
+          <button onclick="setMode(${l.id}, 'AUTO')">AUTO</button>
+          <button onclick="setMode(${l.id}, 'MANUAL')">MANUAL</button>
+          <button onclick="setState(${l.id}, 'RED')">RED</button>
+          <button onclick="setState(${l.id}, 'GREEN')">GREEN</button>
+          <button onclick="setState(${l.id}, 'YELLOW')">YELLOW</button>
+          <hr/>
+        `;
+        container.appendChild(el);
+      });
+    }
+
+    async function setMode(id, mode) {
+      await fetch(apiBase + `/${id}/mode?mode=${mode}`, { method: 'PUT' });
+      load();
+    }
+
+    async function setState(id, state) {
+      await fetch(apiBase + `/${id}/state?state=${state}`, { method: 'PUT' });
+      load();
+    }
+
+    // WebSocket for live updates
+    const socket = new SockJS('/ws');
+    const stompClient = Stomp.over(socket);
+    stompClient.connect({}, function(frame) {
+      stompClient.subscribe('/topic/traffic-updates', function(message) {
+        const payload = JSON.parse(message.body);
+        const el = document.getElementById('state-' + payload.id);
+        if (el) el.textContent = payload.currentState;
+      });
+    });
+
+    load();
+  </script>
+</body>
+</html>
